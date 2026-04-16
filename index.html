@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Spelling Race - 2 Player</title>
+    <style>
+        :root {
+            --primary: #4CAF50;
+            --secondary: #FFC107;
+            --danger: #f44336;
+            --dark: #333;
+            --p1-color: #2196F3;
+            --p2-color: #E91E63;
+            --bg-color: #f0f4f8;
+        }
+
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; user-select: none; }
+        
+        body, html { 
+            margin: 0; padding: 0; height: 100%; width: 100%; 
+            background: var(--bg-color); overflow: hidden;
+        }
+
+        .screen {
+            display: none;
+            width: 100vw; height: 100vh;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: absolute;
+            top: 0; left: 0;
+            padding: 20px;
+        }
+
+        .active { display: flex; }
+
+        /* UI Elements */
+        h1 { font-size: 4rem; color: var(--dark); margin-bottom: 20px; text-shadow: 2px 2px #fff; }
+        .btn {
+            padding: 20px 40px; font-size: 1.5rem; font-weight: bold;
+            cursor: pointer; border: none; border-radius: 15px;
+            transition: transform 0.1s, background 0.2s;
+            margin: 10px; box-shadow: 0 6px #999;
+        }
+        .btn:active { transform: translateY(4px); box-shadow: 0 2px #666; }
+        .btn-main { background: var(--primary); color: white; min-width: 250px; }
+        .btn-settings { background: var(--secondary); color: var(--dark); min-width: 250px; }
+
+        /* Gameplay Area (File 2) */
+        .game-header { width: 100%; display: flex; justify-content: space-around; padding: 10px; }
+        .track-container {
+            flex-grow: 1; width: 90%; position: relative;
+            background: #d1e7dd; border-radius: 50px; margin: 20px 0;
+            border: 8px solid #8db3a1; display: flex; flex-direction: column;
+            justify-content: space-around; padding: 20px;
+        }
+
+        .track { position: relative; height: 100px; width: 100%; display: flex; align-items: center; }
+        .puddle {
+            width: 80px; height: 50px; background: #8B4513; 
+            border-radius: 50%; opacity: 0.6; position: relative;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .start-word { font-weight: bold; color: white; font-size: 0.8rem; }
+        
+        .character-token {
+            width: 70px; height: 70px; position: absolute;
+            left: 0; transition: left 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 10; font-size: 3rem; display: flex; justify-content: center;
+        }
+
+        .target-image-box {
+            width: 200px; height: 150px; background: white;
+            border: 5px solid var(--secondary); border-radius: 20px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 5rem; margin-bottom: 10px;
+        }
+
+        /* Keyboards */
+        .keyboard-area { display: flex; width: 100%; justify-content: space-between; gap: 20px; }
+        .player-input-section { 
+            flex: 1; display: flex; flex-direction: column; align-items: center; 
+            padding: 15px; border-radius: 20px; background: rgba(255,255,255,0.5);
+        }
+        .p1-zone { border-top: 10px solid var(--p1-color); }
+        .p2-zone { border-top: 10px solid var(--p2-color); }
+
+        .display-word {
+            font-size: 2.5rem; height: 60px; min-width: 200px;
+            background: white; border-radius: 10px; margin-bottom: 10px;
+            text-align: center; letter-spacing: 5px; text-transform: uppercase;
+            line-height: 60px; border: 2px dashed #ccc;
+        }
+
+        .keyboard { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+        .key {
+            width: 50px; height: 55px; background: white; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: bold; font-size: 1.2rem; cursor: pointer;
+            box-shadow: 0 3px #ccc;
+        }
+        .key:active { transform: translateY(2px); box-shadow: 0 1px #ccc; }
+        .key.delete { background: #ffeb3b; grid-column: span 2; }
+
+        /* Settings & Editor (File 3, 4, 5) */
+        .editor-table { width: 100%; max-width: 600px; background: white; border-collapse: collapse; }
+        .editor-table th, .editor-table td { padding: 12px; border: 1px solid #ddd; text-align: center; }
+        .scroll-box { max-height: 300px; overflow-y: auto; width: 100%; display: flex; justify-content: center; }
+        
+        .char-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+        .char-option {
+            font-size: 3rem; padding: 20px; border: 4px solid transparent;
+            cursor: pointer; border-radius: 15px; background: white;
+        }
+        .char-option.selected { border-color: var(--primary); background: #e8f5e9; }
+
+        /* Feedback Overlays */
+        #feedback {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 5rem; font-weight: bold; z-index: 100; pointer-events: none;
+            display: none; text-shadow: 0 0 20px rgba(0,0,0,0.2);
+        }
+
+        .win-screen { 
+            background: rgba(255, 255, 255, 0.95); z-index: 200; 
+        }
+
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="screen-1" class="screen active">
+        <h1>Spelling Race</h1>
+        <button class="btn btn-main" onclick="startGame()">START GAME</button>
+        <button class="btn btn-settings" onclick="showScreen(3)">SETTINGS</button>
+    </div>
+
+    <div id="screen-2" class="screen">
+        <div class="target-image-box" id="current-emoji">🍎</div>
+        <div id="target-word-display" style="font-size: 1.5rem; margin-bottom: 10px; color: #666; font-weight: bold;">? ? ?</div>
+        
+        <div class="track-container">
+            <div class="track" id="track-p1">
+                <div class="character-token" id="token-p1">🐱</div>
+                <div class="puddle" style="left: 0%"><span class="start-word">START</span></div>
+                <div class="puddle" style="left: 20%"></div>
+                <div class="puddle" style="left: 40%"></div>
+                <div class="puddle" style="left: 60%"></div>
+                <div class="puddle" style="left: 80%"></div>
+                <div class="puddle" style="left: 95%; background: gold; opacity: 1;">🏆</div>
+            </div>
+            <div class="track" id="track-p2">
+                <div class="character-token" id="token-p2">🐶</div>
+                <div class="puddle" style="left: 0%"><span class="start-word">START</span></div>
+                <div class="puddle" style="left: 20%"></div>
+                <div class="puddle" style="left: 40%"></div>
+                <div class="puddle" style="left: 60%"></div>
+                <div class="puddle" style="left: 80%"></div>
+                <div class="puddle" style="left: 95%; background: gold; opacity: 1;">🏆</div>
+            </div>
+        </div>
+
+        <div class="keyboard-area">
+            <div class="player-input-section p1-zone">
+                <div class="display-word" id="p1-display"></div>
+                <div class="keyboard" id="p1-kb"></div>
+            </div>
+            <div class="player-input-section p2-zone">
+                <div class="display-word" id="p2-display"></div>
+                <div class="keyboard" id="p2-kb"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="screen-3" class="screen">
+        <h1>Settings</h1>
+        <button class="btn btn-main" onclick="showScreen(4)">SELECT CHARACTER</button>
+        <button class="btn btn-main" onclick="initEditor(); showScreen(5);">EDIT CONTENT</button>
+        <div style="margin-top: 20px;">
+            <label style="font-size: 1.5rem;">Sound: </label>
+            <button class="btn" id="sound-toggle" onclick="toggleSound()">ON</button>
+        </div>
+        <button class="btn btn-settings" onclick="showScreen(1)">BACK</button>
+    </div>
+
+    <div id="screen-4" class="screen">
+        <h2>Select Player 1</h2>
+        <div class="char-grid" id="char-grid-p1"></div>
+        <h2>Select Player 2</h2>
+        <div class="char-grid" id="char-grid-p2"></div>
+        <button class="btn btn-main" onclick="showScreen(1)">CONFIRM & BACK</button>
+    </div>
+
+    <div id="screen-5" class="screen">
+        <h2>Vocabulary Editor</h2>
+        <div class="scroll-box">
+            <table class="editor-table" id="vocab-table">
+                <thead><tr><th>Emoji</th><th>Word</th><th>Action</th></tr></thead>
+                <tbody id="vocab-body"></tbody>
+            </table>
+        </div>
+        <div style="margin-top: 10px;">
+            <input type="text" id="new-emoji" placeholder="Emoji (e.g. 🦊)" style="padding:10px; width:80px">
+            <input type="text" id="new-word" placeholder="Word" style="padding:10px;">
+            <button class="btn btn-main" style="padding:10px 20px;" onclick="addVocab()">Add Item</button>
+        </div>
+        <div style="display:flex">
+            <button class="btn btn-main" onclick="saveEditor()">💾 Save & Close</button>
+            <button class="btn btn-settings" onclick="showScreen(3)">❌ Cancel</button>
+        </div>
+    </div>
+
+    <div id="win-screen" class="screen win-screen">
+        <h1 id="winner-text">PLAYER 1 WINS!</h1>
+        <div id="winner-char" style="font-size: 8rem;">🐱</div>
+        <button class="btn btn-main" onclick="resetGame(); showScreen(1);">PLAY AGAIN</button>
+    </div>
+
+    <div id="feedback">CORRECT!</div>
+
+    <script>
+        // --- GAME STATE ---
+        let gameState = {
+            p1Pos: 0, p2Pos: 0,
+            p1Char: '🐱', p2Char: '🐶',
+            p1Input: '', p2Input: '',
+            currentWord: '',
+            vocab: [
+                {e: '🍎', w: 'APPLE'}, {e: '🐶', w: 'DOG'}, {e: '☀️', w: 'SUN'},
+                {e: '🐱', w: 'CAT'}, {e: '🚗', w: 'CAR'}, {e: '🐟', w: 'FISH'}
+            ],
+            usedWords: [],
+            soundEnabled: true,
+            roundLocked: false
+        };
+
+        const chars = ['🐱','🐶','🦊','🦁','🐷','🐸','🐵','🦄','🐼','🐯'];
+
+        // --- CORE NAVIGATION ---
+        function showScreen(num) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(`screen-${num}`).classList.add('active');
+        }
+
+        // --- INITIALIZATION ---
+        function init() {
+            createKeyboards();
+            createCharSelection();
+            renderVocab();
+        }
+
+        function createKeyboards() {
+            const layout = "QWERTYUIOPASDFGHJKLZXCVBNM".split("");
+            ['p1', 'p2'].forEach(p => {
+                const kb = document.getElementById(`${p}-kb`);
+                kb.innerHTML = '';
+                layout.forEach(key => {
+                    const k = document.createElement('div');
+                    k.className = 'key';
+                    k.innerText = key;
+                    k.onclick = () => handleInput(p, key);
+                    kb.appendChild(k);
+                });
+                const del = document.createElement('div');
+                del.className = 'key delete';
+                del.innerText = 'DEL';
+                del.onclick = () => handleInput(p, 'DEL');
+                kb.appendChild(del);
+            });
+        }
+
+        function createCharSelection() {
+            ['p1', 'p2'].forEach(p => {
+                const grid = document.getElementById(`char-grid-${p}`);
+                grid.innerHTML = '';
+                chars.forEach(c => {
+                    const div = document.createElement('div');
+                    div.className = `char-option ${ (p==='p1' ? gameState.p1Char : gameState.p2Char) === c ? 'selected' : ''}`;
+                    div.innerText = c;
+                    div.onclick = () => {
+                        if(p === 'p1') gameState.p1Char = c;
+                        else gameState.p2Char = c;
+                        createCharSelection();
+                        updateTokens();
+                    };
+                    grid.appendChild(div);
+                });
+            });
+        }
+
+        function updateTokens() {
+            document.getElementById('token-p1').innerText = gameState.p1Char;
+            document.getElementById('token-p2').innerText = gameState.p2Char;
+            document.getElementById('winner-char').innerText = gameState.winner === 1 ? gameState.p1Char : gameState.p2Char;
+        }
+
+        // --- GAME LOGIC ---
+        function startGame() {
+            gameState.p1Pos = 0;
+            gameState.p2Pos = 0;
+            gameState.usedWords = [];
+            updatePositions();
+            nextRound();
+            showScreen(2);
+            playSound('start');
+        }
+
+        function nextRound() {
+            gameState.roundLocked = false;
+            gameState.p1Input = '';
+            gameState.p2Input = '';
+            updateDisplays();
+
+            // Vocabulary rotation
+            if (gameState.usedWords.length === gameState.vocab.length) {
+                gameState.usedWords = [];
+            }
+            
+            let available = gameState.vocab.filter(v => !gameState.usedWords.includes(v.w));
+            let pick = available[Math.floor(Math.random() * available.length)];
+            
+            gameState.currentWord = pick.w;
+            gameState.usedWords.push(pick.w);
+            
+            document.getElementById('current-emoji').innerText = pick.e;
+            document.getElementById('target-word-display').innerText = "_ ".repeat(pick.w.length);
+        }
+
+        function handleInput(player, key) {
+            if (gameState.roundLocked) return;
+
+            if (key === 'DEL') {
+                if (player === 'p1') gameState.p1Input = gameState.p1Input.slice(0, -1);
+                else gameState.p2Input = gameState.p2Input.slice(0, -1);
+            } else {
+                if (player === 'p1') gameState.p1Input += key;
+                else gameState.p2Input += key;
+            }
+
+            updateDisplays();
+            checkWin(player);
+        }
+
+        function updateDisplays() {
+            document.getElementById('p1-display').innerText = gameState.p1Input;
+            document.getElementById('p2-display').innerText = gameState.p2Input;
+        }
+
+        function checkWin(player) {
+            let input = player === 'p1' ? gameState.p1Input : gameState.p2Input;
+            if (input.toUpperCase() === gameState.currentWord.toUpperCase()) {
+                gameState.roundLocked = true;
+                showFeedback("CORRECT!", player === 'p1' ? 'var(--p1-color)' : 'var(--p2-color)');
+                playSound('correct');
+                
+                if (player === 'p1') gameState.p1Pos++;
+                else gameState.p2Pos++;
+
+                updatePositions();
+
+                setTimeout(() => {
+                    if (gameState.p1Pos >= 5 || gameState.p2Pos >= 5) {
+                        endGame(player === 'p1' ? 1 : 2);
+                    } else {
+                        nextRound();
+                    }
+                }, 2000);
+            }
+        }
+
+        function updatePositions() {
+            // Calculate percentage: 0 to 95%
+            document.getElementById('token-p1').style.left = (gameState.p1Pos * 20) + "%";
+            document.getElementById('token-p2').style.left = (gameState.p2Pos * 20) + "%";
+        }
+
+        function showFeedback(text, color) {
+            const fb = document.getElementById('feedback');
+            fb.innerText = text;
+            fb.style.color = color;
+            fb.style.display = 'block';
+            setTimeout(() => fb.style.display = 'none', 1500);
+        }
+
+        function endGame(winner) {
+            gameState.winner = winner;
+            document.getElementById('winner-text').innerText = `PLAYER ${winner} WINS!`;
+            document.getElementById('winner-char').innerText = winner === 1 ? gameState.p1Char : gameState.p2Char;
+            playSound('win');
+            document.getElementById('win-screen').classList.add('active');
+        }
+
+        function resetGame() {
+            document.getElementById('win-screen').classList.remove('active');
+            gameState.p1Pos = 0;
+            gameState.p2Pos = 0;
+            updatePositions();
+        }
+
+        // --- EDITOR SYSTEM ---
+        let tempVocab = [];
+        function initEditor() {
+            tempVocab = JSON.parse(JSON.stringify(gameState.vocab));
+            renderVocab();
+        }
+
+        function renderVocab() {
+            const body = document.getElementById('vocab-body');
+            body.innerHTML = '';
+            tempVocab.forEach((item, index) => {
+                const row = `<tr>
+                    <td>${item.e}</td>
+                    <td>${item.w}</td>
+                    <td><button onclick="deleteVocab(${index})">🗑️</button></td>
+                </tr>`;
+                body.innerHTML += row;
+            });
+        }
+
+        function addVocab() {
+            const e = document.getElementById('new-emoji').value;
+            const w = document.getElementById('new-word').value.toUpperCase();
+            if(e && w) {
+                tempVocab.push({e, w});
+                renderVocab();
+                document.getElementById('new-emoji').value = '';
+                document.getElementById('new-word').value = '';
+            }
+        }
+
+        function deleteVocab(index) {
+            tempVocab.splice(index, 1);
+            renderVocab();
+        }
+
+        function saveEditor() {
+            gameState.vocab = [...tempVocab];
+            showScreen(3);
+        }
+
+        // --- SOUND SYSTEM ---
+        function toggleSound() {
+            gameState.soundEnabled = !gameState.soundEnabled;
+            document.getElementById('sound-toggle').innerText = gameState.soundEnabled ? "ON" : "OFF";
+        }
+
+        function playSound(type) {
+            if (!gameState.soundEnabled) return;
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            
+            if (type === 'correct') {
+                osc.frequency.setValueAtTime(440, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.2);
+            } else if (type === 'start') {
+                osc.frequency.setValueAtTime(220, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.3);
+            } else if (type === 'win') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+                osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1);
+                osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.2);
+            }
+
+            osc.start();
+            gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.5);
+            osc.stop(ctx.currentTime + 0.5);
+        }
+
+        // Init the game
+        init();
+    </script>
+</body>
+</html>
